@@ -60,6 +60,8 @@ Namespace MathPlus.Filter
 		Private MyInputValue() As Double
 		Private IsRunFilterLocal As Boolean
 		Private MyFilterPLL As FilterPLL
+		Private MyFilterSecond As IFilterRun
+
 
 		Public Sub New(
 									ByVal FilterRate As Double,
@@ -85,6 +87,7 @@ Namespace MathPlus.Filter
 			If MyFilterRate < ThisFilterRateMinimum Then
 				MyFilterRate = ThisFilterRateMinimum
 			End If
+			Dim ThisFilterRateSecond = 0.75 * MyFilterRate
 			MyRate = CInt(MyFilterRate)
 			'FreqDigital = 1 / (2 * Math.PI * FilterRate)
 			FreqDigital = 1 / (Math.PI * MyFilterRate)
@@ -127,9 +130,9 @@ Namespace MathPlus.Filter
 			MyStatisticalForGain = New FilterStatistical(CInt(ThisFilterRateForStatistical))
 			'If IsPredictionEnabledLocal Then
 			'	'this is base on a exponential filter
-			'	MyFilterBPrediction = New Filter.FilterLowPassExpPredict(
-			'		NumberToPredict:=MyFilterBPredictionOutput,
-			'		FilterHead:=New FilterPLL(FilterRate:=MyFilterRate))
+			'MyFilterBPrediction = New Filter.FilterLowPassExpPredict(
+			'NumberToPredict:=0,
+			'FilterHead:=New FilterPLL(FilterRate:=MyFilterRate))
 
 			'	MyFilterBPredictionDerivative = New Filter.FilterLowPassPLLPredict(
 			'		NumberToPredict:=MyFilterBPredictionOutput,
@@ -140,6 +143,13 @@ Namespace MathPlus.Filter
 			'	MyFilterBPredictionDerivative = Nothing
 			'End If
 			MyFilterPLL = New FilterPLL(FilterRate, DampingFactor)
+			ThisFilterRateSecond = 0.25 * FilterRate
+			If ThisFilterRateSecond < 1 Then ThisFilterRateSecond = 1
+			'standard FilterExpPredict is preferable here because the FilterPLL itself is limited to a filter rate >=5
+			MyFilterSecond = New FilterExpPredict(ThisFilterRateSecond, FilterHead:=New FilterExp(ThisFilterRateSecond), FilterBase:=New FilterExp(ThisFilterRateSecond))
+
+			'MyFilterSecond = New FilterPLL(ThisFilterRateSecond, DampingFactor)
+			'MyFilterSecond = New FilterPLL(FilterRate, DampingFactor)
 		End Sub
 
 
@@ -271,27 +281,36 @@ Namespace MathPlus.Filter
 			'	End If
 			'End If
 			MyFilterValueLast = MyFilterPLL.FilterRun(Value)
-			MyFilterError = MyFilterPLL.FilterError
-			'MyFilterError = MyFilterPLL.FilterError
-			'MyStatisticalForGain.Filter(NUMBER_TRADINGDAY_PER_YEAR * GainLog(Value:=MyFilterValueLast + MyFilterError, ValueRef:=MyFilterValueLast))
-			'ThisFilterPredictionGainYearly = MyStatisticalForGain.FilterLast.ToGaussianScale(ScaleToSignedUnit:=True)
 			MyListOfValue.Add(MyFilterValueLast)
-			'Dim ThisGainLog = GainLog(MyFilterValuek0, ValueRef:=MyFilterValuek1)
-			'Dim ThisGainLog = Measure.Measure.GainLog(Value:=MyFilterValuek0 + MyStatisticalForGain.FilterLast.StandardDeviation)
-			'MyStatisticalForGain.Filter(ThisGainLog)
-			'ThisFilterPredictionGainYearly = MyStatisticalForGain.FilterLast.ToGaussianScale
+			MyFilterError = MyFilterPLL.FilterError
+			MyListOfFilterErrorValue.Add(MyFilterError)
 
-			'If Me.Count > 100 And Me.Tag = "PriceFilterLowPassPLL" Then
-			'	If ThisFilterPredictionGainYearly = 0.0 Then
-			'		ThisFilterPredictionGainYearly = ThisFilterPredictionGainYearly
-			'	End If
-			'End If
-			'ThisFilterPredictionGainYearly = (MathPlus.General.NUMBER_WORKDAY_PER_YEAR * MathPlus.Measure.Measure.GainLog(MyVCOk0, MyVCOk1))
-			'ThisFilterPredictionGainYearly = MathPlus.WaveForm.SignalLimit(ThisFilterPredictionGainYearly, 1)
-			MyListOfFilterErrorValue.Add(ThisFilterPredictionGainYearly)
 			MyGainYearlyEstimateLast = MyFilterPLL.GainYearlyEstimateLast
+			Dim MyGainYearlyEstimateLastSignalLimited = MathPlus.WaveForm.SignalLimit(ThisFilterPredictionGainYearly, 1)
+			MyStatisticalForGain.Filter(MyGainYearlyEstimateLast)
+
+			Dim MyGainYearlyEstimateLastGaussian As Double
+			Dim SignalProbability = MathPlus.Probability.GaussianCDF(MyGainYearlyEstimateLast, mean:=0.0, standardDeviation:=MyStatisticalForGain.FilterLast.StandardDeviation)
+			MyGainYearlyEstimateLastGaussian = Probability.ProbabilityToGaussianX(SignalProbability, 1)
+			'MyGainYearlyEstimateLastGaussian = Probability.ProbabilityToGaussianScale(SignalProbability, 3)
+			'ThisFilterGainSecond = MathPlus.WaveForm.SignalLimit(ThisFilterGainSecond, 1)
+			MyGainYearlyEstimateLastGaussian = 2 * (SignalProbability - 0.5)
+
+
+
+			'ThisFilterGainSecond = MathPlus.WaveForm.SignalLimit(ThisFilterGainSecond, 1)
 			MyListOfGainYearlyEstimate.Add(MyGainYearlyEstimateLast)
-			MyListOfGainPerYearDerivative.Add(0.0)  'not supported for now set to zero 
+			MyFilterSecond.FilterRun(MyGainYearlyEstimateLast)
+
+			'Dim ThisFilterGainSecond = DirectCast(MyFilterSecond, FilterExpPredict).GainYearlyEstimateLast
+			Dim ThisFilterGainSecond = (MyFilterRate) * DirectCast(MyFilterSecond, FilterExpPredict).FilterTrendLast
+			'
+
+			'ThisFilterGainSecond = MyGainYearlyEstimateLast + 4 * (ThisFilterGainSecond - MyGainYearlyEstimateLast)
+			ThisFilterGainSecond = MathPlus.WaveForm.SignalLimit(ThisFilterGainSecond, 1)
+
+			'MyListOfGainPerYearDerivative.Add(ThisFilterGainSecond)  'not supported for now set to zero 
+			MyListOfGainPerYearDerivative.Add(MyGainYearlyEstimateLastGaussian)
 
 			'returning the previous value ensure that the PLL loop delay is zero
 			'MyFilterValuek0 is the predicted value for the next sample
@@ -362,7 +381,7 @@ Namespace MathPlus.Filter
 				J = J - 1
 			Next
 			Return ThisValues
-    End Function
+		End Function
 
 		Public Overrides Function ToString() As String
 			Return $"{Me.GetType().Name}: FilterRate={Me.Rate},{Me.FilterLast}"

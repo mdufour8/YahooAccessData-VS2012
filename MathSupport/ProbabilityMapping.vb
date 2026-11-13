@@ -92,10 +92,22 @@ Namespace MathPlus.Probability
 		''' Typical use cases:
 		'''  • Emphasize subtle changes at high certainty (e.g., 0.999 → 0.9999) for visualization or thresholds.
 		'''  • Make tail regions more “human-visible” without leaving the [0,1] range.
-		''' 
-		''' Mapping behavior:
+		'''  
+		''' 		''' Mapping behavior:
 		'''  p = 0.5 returns 0.5
 		'''  Larger ScaleOfX ⇒ stronger tail expansion (greater sensitivity near 0 and 1)
+		'''  
+		''' Ex:
+		''' ?MathPlus.Probability.ProbabilityToGaussianScale(0.6, 3)
+		''' 0.5422245171893
+		''' ? MathPlus.Probability.ProbabilityToGaussianScale(0.8, 3)
+		''' 0.64027020559548575
+		''' ? MathPlus.Probability.ProbabilityToGaussianScale(0.9, 3)
+		''' 0.71359192759076673
+		''' ? MathPlus.Probability.ProbabilityToGaussianScale(0.9, 3)
+		''' 0.71359192759076673
+		''' ? MathPlus.Probability.ProbabilityToGaussianScale(0.99, 3)
+		''' 0.88772464567347353
 		''' </summary>
 		Public Function ProbabilityToGaussianScale(p As Double, ScaleOfX As Double) As Double
 			Dim x = ProbabilityToGaussianX(p, ScaleOfX)     ' X ∈ [-ScaleOfX, +ScaleOfX]
@@ -109,6 +121,17 @@ Namespace MathPlus.Probability
 		''' Implementation:
 		'''  1) Undo the linear reproject: X = (p' - 0.5) * (2*ScaleOfX), clamped to ±ScaleOfX.
 		'''  2) Map X back to probability p using the standard Normal CDF.
+		'''  
+		''' ?MathPlus.Probability.GaussianScaleToProbability(1.2, 3)
+		''' 0.9986501019683699
+		''' ? MathPlus.Probability.GaussianScaleToProbability(1.9, 3)
+		''' 0.9986501019683699
+		''' ? MathPlus.Probability.GaussianScaleToProbability(1.0, 3)
+		''' 0.9986501019683699
+		''' ? MathPlus.Probability.GaussianScaleToProbability(1.0, 3)
+		''' 0.9986501019683699
+		'''  MathPlus.Probability.GaussianScaleToProbability(0.6, 3)
+		''' 0.72574688224992634
 		''' 
 		''' Note: If the forward transform clamped at ±ScaleOfX, this inverse mirrors that behavior.
 		''' </summary>

@@ -32,7 +32,7 @@ Public Class FilterPLL
 	Private _IsReset As Boolean
 
 	'note we cannot create another PLL filter without causing stack overflow
-	Private MyFilterDoubleExpForError As FilterDoubleExp
+	Private MyFilterExpForError As IFilterRun
 	Private MyFilterDoubleExpForBandPass As FilterDoubleExp
 	Private MyFilterTrendLast As Double
 	Private MyFilterBandPassLast As Double
@@ -123,7 +123,9 @@ Public Class FilterPLL
 			Throw New Exception("Low pass PLL filter is not stable...")
 		End If
 		MySignalDelta = 0
-		MyFilterDoubleExpForError = New FilterDoubleExp(FilterRate:=MyFilterRate)
+		'the double filter create too much delay for the slope estimation so we use a simple exponential filter to estimate the slope of the signal
+		'MyFilterExpForError = New FilterDoubleExp(FilterRate:=MyFilterRate)
+		MyFilterExpForError = New FilterExp(FilterRate:=MyFilterRate)
 		MyFilterDoubleExpForBandPass = New FilterDoubleExp(FilterRate:=MyFilterRate)
 		MyFilterLinearRegressionSlope = New FilterLinearRegressionSlope(windowSize:=CInt(MyFilterRate))
 		MyCircularBuffer = New CircularBuffer(Of Double)(capacity:=BufferCapacity, 0.0)
@@ -141,7 +143,7 @@ Public Class FilterPLL
 				MyVCO(I) = Value
 			Next
 			MyCircularBuffer.Clear()
-			MyFilterDoubleExpForError.Reset()
+			MyFilterExpForError.Reset()
 			MyFilterDoubleExpForBandPass.Reset()
 			_IsReset = False
 		End If
@@ -152,7 +154,7 @@ Public Class FilterPLL
 		MyError(0) = (C1 * MySignalDelta) + MyError(1)
 
 		MyFilterError = (C2 * MySignalDelta) + MyError(1)
-		MyFilterDoubleExpForError.FilterRun(MyFilterError)
+		MyFilterExpForError.FilterRun(MyFilterError)
 
 		'calculate the integrator parameters
 		MyVCO(2) = MyVCO(1)
@@ -170,8 +172,13 @@ Public Class FilterPLL
 		'MyGainYearlyEstimateLast = MyFilterForSignalSlope.GainYearlyEstimateLast
 		'or use the second order filter to estimate the gain of the signal
 		'Note the performance of this gain estimate is slightly faster and more responsive than the Brown filter above.
-		MyFilterTrendLast = Measure.GainLog(MyVCO(0) + MyFilterDoubleExpForError.FilterLast, MyVCO(0))
-		MyGainYearlyEstimateLast = StockOption.NUMBER_TRADINGDAY_PER_YEAR * MyFilterTrendLast
+		MyFilterTrendLast = Measure.GainLog(MyVCO(0) + MyFilterExpForError.FilterLast, MyVCO(0))
+		'we need yo multiply by the number of trading days per year to get a yearly estimate of the gain
+		'this is because MyFilterExpForError.FilterLast is like an average per day over the filtering number of samples
+		Dim ThisFilterPredictionGainYearly = StockOption.NUMBER_TRADINGDAY_PER_YEAR * MyFilterTrendLast
+		'limit the gain to a maximum of 1.0 to avoid unrealistic gain estimates
+		MyGainYearlyEstimateLast = MathPlus.WaveForm.SignalLimit(ThisFilterPredictionGainYearly, 1)
+		MyGainYearlyEstimateLast = ThisFilterPredictionGainYearly
 		'too much delay with this regression method for the gain estimation
 		'Dim ThisSlope = MyFilterLinearRegressionSlope.Add(Me.FilterLast)
 		'Dim ThisSlope = MyFilterLinearRegressionSlope.Add(Value)
@@ -295,7 +302,7 @@ Public Class FilterPLL
 
 	Public ReadOnly Property FilterError As Double
 		Get
-			Return MyFilterDoubleExpForError.FilterLast
+			Return MyFilterExpForError.FilterLast
 		End Get
 	End Property
 

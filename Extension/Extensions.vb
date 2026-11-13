@@ -1674,9 +1674,10 @@ Namespace ExtensionService
 		Public Function ToDailyRecordPrices(
 			colData As IEnumerable(Of YahooAccessData.RecordQuoteValue),
 			ByVal DateStart As Date,
-			ByVal DateStop As Date) As RecordPrices
+			ByVal DateStop As Date,
+			Optional ByVal StockRef As Stock = Nothing) As RecordPrices
 
-			Return New RecordPrices(colData, DateStart, DateStop)
+			Return New RecordPrices(colData, DateStart, DateStop, StockRef:=StockRef)
 		End Function
 
 		<Extension()>

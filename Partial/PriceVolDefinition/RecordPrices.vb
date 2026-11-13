@@ -45,7 +45,6 @@ Public Class RecordPrices
 	'How to Calculate 30-Day VolatilityTo get an accurate result for QQQM or any other stock, follow these standard steps:
 	'Collect Prices: Gather the closing prices for the last 22 trading days (you need 22 days to get 21 day-to-day returns).
 	'Calculate Daily Returns: Find the percentage change (or log return) for each of those 21 periods.
-
 	Private Const FILTER_VOLATILITY_YZ_YEARLY_PERIOD As Integer = NUMBER_TRADINGDAY_PER_MONTH + 1   '
 	'22 days for the volatility filter to be more reactive to change in volatility and to capture the seasonality effect of the month
 
@@ -94,7 +93,8 @@ Public Class RecordPrices
 	Public Sub New(
 		ByRef colData As IEnumerable(Of YahooAccessData.RecordQuoteValue),
 		ByVal DateStartValue As Date,
-		ByVal DateStopValue As Date)
+		ByVal DateStopValue As Date,
+		Optional ByVal StockRef As Stock = Nothing)
 
 		MyFilterVolatilityYZYearly = New FilterVolatilityYangZhang(
 			FilterRate:=FILTER_VOLATILITY_YZ_YEARLY_PERIOD,
@@ -110,14 +110,46 @@ Public Class RecordPrices
 		MyDictionaryOfStockDividendSinglePayout = New Dictionary(Of String, List(Of StockDividendSinglePayout))
 		MyDictionaryOfStockPriceDataError = New Dictionary(Of String, IList(Of IPriceVol))
 
+		MyListOfStockPriceVol = New List(Of StockPriceVol)
+		MyListOfIPriceVol = New List(Of IPriceVol)
+		MyListOfPriceVol = New List(Of PriceVol)
+		MyListOfIStockPriceVol = New List(Of IStockPriceVol)
+		MyListOfSharpeRatio = New List(Of Double)
+		MyListOfSharpeGaussianProbability = New List(Of Double)
+		MyListOfLogGain = New List(Of StockPriceVol)
+		MyListOfCumulativeLogGain = New List(Of StockPriceVol)
+
 		If colData.Count = 0 Then
-			Throw New InvalidDataException("The record collection is empty.")
+			'no data to process so we throw an exception
+			'but still try to output a minimally valid recordPrices object with the stock information if available
+			Me.Stock = StockRef
+			Me.IsError = True
+			Me.ErrorDescription = "The record collection is empty."
+			Me.Symbol = Me.Stock?.Symbol
+			Me.NumberPoint = 0
+			Me.NumberNullPoint = 0
+			Me.NumberNullPointToEnd = 0
+			'and return
+			'Return the record with the Error description And the stock information
+			Me.Stock.SetRecordsPrices(Me)
+			If Me.Stock IsNot Nothing Then
+				Return
+			Else
+				Throw New InvalidDataException("The record collection is empty.")
+			End If
 		End If
+		'try to get the stockRef preferably from the record quote value
+		'if not use the one provided in the new constructor that obviously should be valid if provided
+		'we prefer to use the one from the data since we are sure there is no mixed up
+		'at some level of who own the data.
 		Me.Stock = colData.Last.Record.Stock
+		If Me.Stock Is Nothing AndAlso StockRef IsNot Nothing Then
+			Me.Stock = StockRef
+		End If
 		If Me.Stock Is Nothing Then
 			Throw New InvalidDataException("The stock information is missing in the record collection.")
 		End If
-		Me.Symbol = Me.Stock.Symbol
+		Me.Symbol = Me.Stock?.Symbol
 		'check the limit on the data
 		If DateStartValue < Me.Stock.DateStart Then
 			'assign the stock StartDate if not specified
@@ -402,6 +434,11 @@ Public Class RecordPrices
 		End If
 	End Sub
 
+	''' <summary>
+	''' Create a new RecordPrices object based on the provided stock and a collection of StockPriceVol data based on the raw price data type.
+	''' </summary>
+	''' <param name="Stock"></param>
+	''' <param name="source"></param>
 	Public Sub New(
 		Stock As Stock,
 		source As IEnumerable(Of StockPriceVol))
@@ -1068,14 +1105,19 @@ Public Class RecordPrices
 		'to a first order exponential filter.
 
 		'another loop to calculate the Sharpe ratio from the gain and the volatility is needed
-		'It may be possible to do this in teh previosu loop but this may be more flexible on the long term
+		'It may be possible to do this in the previous loop but this may be more flexible on the long term
 		Dim ThisFilterPLLForGain As New FilterPLL(FilterRate:=60, BufferCapacity:=Me.NumberPoint)
 		Dim GainDeltaYearly As Double
 		Dim ThisGainDeltaYearly As Double
+		Dim ThisIndexDeltaYearly As Integer
 		For Each ThisVolItems In MyFilterVolatilityYZYearly.ToList.WithIndex
-			'extract a sample of the filterde gain
+			'extract a sample of the filter gain
 			ThisFilterPLLForGain.FilterRun(MyListOfCumulativeLogGain(ThisVolItems.Index).Last)
-			ThisGainDeltaYearly = ThisFilterPLLForGain.FilterLast(Math.Max(Math.Max(Me.FirstNonZeroIndex, 0), ThisVolItems.Index - NUMBER_TRADINGDAY_PER_YEAR))
+			If ThisVolItems.Index = 500 Then
+				ThisVolItems.Index = ThisVolItems.Index
+			End If
+			ThisIndexDeltaYearly = Math.Max(Math.Max(Me.FirstNonZeroIndex, 0), ThisVolItems.Index - NUMBER_TRADINGDAY_PER_YEAR)
+			ThisGainDeltaYearly = ThisFilterPLLForGain.FilterLast(ThisIndexDeltaYearly)
 			GainDeltaYearly = ThisFilterPLLForGain.FilterLast - ThisGainDeltaYearly
 			'ThisVolItems.Item is the volatility value for the current day and GainDeltaYearly is the yearly gain for the current iterated item.
 			'The Sharpe ratio is calculated as the ratio of the gain to the volatility, which is a common way to measure risk-adjusted return.
@@ -1725,8 +1767,24 @@ Public Class RecordPrices
 		Return MyListOfStockPriceVol.Select(Function(pv) CDbl(pv.Last / 100.0)).ToList()
 	End Function
 
+	''' <summary>
+	''' Return the yearly volatility calculated each day over a monthly set of record period. By default the 
+	''' measurement is based on an exponential monthly filtering and the standard deviation is anualized over a year period. 
+	''' The method use for the volatility is based on the YangZhang Drift-Independent Volatility Estimation 
+	''' Based On High, Low,Open, And Close Prices*
+	''' </summary>
+	''' <returns></returns>
 	Public Function ToListOfVolatilityYearly() As IList(Of Double)
 		Return MyFilterVolatilityYZYearly.ToList
+	End Function
+
+	Public Function ToListOfVolatilityYearly(FilterRate As Integer, Optional Type As FilterVolatility.enuVolatilityStatisticType = FilterVolatility.enuVolatilityStatisticType.Exponential) As IList(Of Double)
+
+		Dim ThisFilterVolatilityYZYearly = New FilterVolatilityYangZhang(
+			FilterRate:=FilterRate,
+			StatisticType:=Type)
+
+		Return MyListOfStockPriceVol.Select(Function(pv) ThisFilterVolatilityYZYearly.Filter(pv)).ToList()
 	End Function
 
 	Public Function ToListOfSharpeRatio() As List(Of Double)

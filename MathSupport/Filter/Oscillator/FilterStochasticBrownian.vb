@@ -2369,7 +2369,9 @@ Namespace MathPlus.Filter
 					Case IStochastic.enuStochasticType.Slow
 						Return CInt(MyRateOutput)
 					Case IStochastic.enuStochasticType.PriceVolatilityRegulated,
-							 IStochastic.enuStochasticType.PriceStandardVolatility
+							 IStochastic.enuStochasticType.PriceStandardVolatility,
+							 IStochastic.enuStochasticType.RangeVolatility
+
 						Return MyRateForVolatility
 					Case Else
 						Return 0

@@ -1,5 +1,6 @@
 ﻿Imports YahooAccessData.MathPlus
 Imports YahooAccessData.MathPlus.Filter
+Imports YahooAccessData.OptionValuation
 
 
 
@@ -79,12 +80,21 @@ Public Class FilterExpPredict
 			Throw New ArgumentException("Invalid Filter type FilterHead in FilterExpPredict!")
 		End If
 		'FilterHead determine the filter rate
-		If TypeOf FilterHead Is IFilterControl Then
-			MyFilterRate = DirectCast(FilterHead, IFilterControl).FilterRate
+		'but we try to get the current filter rate double value
+		'for this we can use the IFilterRun (the preference).
+		'An older interface IFILterControl is also supported for backward compatibility if IFilterRun is not available
+		'preferably use teh IFilterRun interface for new implementations as it is more flexible and provides more information about the filter state.
+		If TypeOf FilterHead Is IFilterRun Then
+			MyFilterRate = DirectCast(FilterHead, IFilterRun).FilterRate
 		Else
-			MyFilterRate = FilterHead.Rate
+			'try the IFilterControl interface for backward compatibility
+			If TypeOf FilterHead Is IFilterControl Then
+				MyFilterRate = DirectCast(FilterHead, IFilterControl).FilterRate
+			Else
+				MyFilterRate = FilterHead.Rate
+			End If
 		End If
-		If MyFilterRate < 2 Then
+		If MyFilterRate < 1 Then
 			Throw New ArgumentException("Invalid filter rate in FilterExpPredict!")
 		End If
 		If (FilterBase Is Nothing) Then
@@ -182,7 +192,8 @@ Public Class FilterExpPredict
 		'Dim ThisGainVolatilityCorrected As Double = MyFilterRateYearlyGainVolatilitySQRTScaling * MyStatisticalForGain.Filter(Value:=Bp).StandardDeviation
 
 		'MyGainYearlyEstimate = Bp * (YahooAccessData.MathPlus.NUMBER_TRADINGDAY_PER_YEAR) / (1 + ThisGainVolatilityCorrected)
-		MyGainYearlyEstimate = YahooAccessData.MathPlus.NUMBER_TRADINGDAY_PER_YEAR * Measure.Measure.GainLog(Value:=Ap + Bp, ValueRef:=Ap)
+		Dim ThisFilterPredictionGainYearly = YahooAccessData.MathPlus.NUMBER_TRADINGDAY_PER_YEAR * Measure.Measure.GainLog(Value:=Ap + Bp, ValueRef:=Ap)
+		MyGainYearlyEstimate = MathPlus.WaveForm.SignalLimit(ThisFilterPredictionGainYearly, 1)
 		'Trace.WriteLine(ThisGainVolatilityCorrected)
 
 		'note that the gain is not the same as the gainLog here. This estimate is valid for any range of signal positive or negative

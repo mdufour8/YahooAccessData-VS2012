@@ -30,6 +30,13 @@ Public Class FilterExp
 	Private MyCircularBuffer As CircularBuffer(Of Double)
 	Private _FilterUndoState As FilterUndoState
 #Region "New"
+
+	''' <summary>
+	''' Initialize a new instance of the FilterExp class with the specified filter rate and optional buffer capacity.
+	''' The FilterRate can take any value from 1 to infinity. The higher the FilterRate, the more smoothing is applied to the input data.
+	''' </summary>
+	''' <param name="FilterRate"></param>
+	''' <param name="BufferCapacity"></param>
 	Public Sub New(ByVal FilterRate As Double, Optional BufferCapacity As Integer = 0)
 
 		If FilterRate < 1 Then FilterRate = 1

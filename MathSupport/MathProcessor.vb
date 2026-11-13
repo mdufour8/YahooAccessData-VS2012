@@ -48,12 +48,12 @@ Namespace MathPlus
 						'so keep the saame last day and just add the last value of the b list to the bCopy to make it the same length as the a list
 						'also place the volume to zero, because we don't have any volume data for the missing days, and we don't want
 						'to introduce any bias in the calculation.
-						b.Add(b.Last)
+						b.Add(b.LastOrDefault)
 					Next
 				Case < 0
 					a = a.ToList
 					For I As Integer = 1 To -CountDifference
-						a.Add(a.Last)
+						a.Add(a.LastOrDefault)
 					Next
 				Case Else
 					Throw New InvalidOperationException("Vector lengths do not match.")
@@ -117,7 +117,7 @@ Namespace MathPlus
 						'so keep the saame last day and just add the last value of the b list to the bCopy to make it the same length as the a list
 						'also place the volume to zero, because we don't have any volume data for the missing days, and we don't want
 						'to introduce any bias in the calculation.
-						b.Add(New StockPriceVol(b.Last) With {
+						b.Add(New StockPriceVol(b.LastOrDefault) With {
 							.DateDay = a.Last.DateDay,
 							.Open = .Last,
 							.High = .Last,
@@ -129,7 +129,7 @@ Namespace MathPlus
 				Case -1, -2
 					a = a.ToList
 					For I As Integer = 1 To -CountDifference
-						a.Add(New StockPriceVol(a.Last) With {
+						a.Add(New StockPriceVol(a.LastOrDefault) With {
 							.DateDay = b.Last.DateDay,
 							.Open = .Last,
 							.High = .Last,
