@@ -154,7 +154,18 @@ Namespace MathPlus.Probability
 		'''  • Evaluate tail probabilities and thresholds for a Normal model.
 		''' </summary>
 		Public Function GaussianCDF(x As Double, Optional mean As Double = 0.0, Optional standardDeviation As Double = 1.0) As Double
-			Return New Normal(mean, standardDeviation).CumulativeDistribution(x)
+			Try
+				If _
+					Double.IsNaN(standardDeviation) OrElse
+					Double.IsNaN(mean) OrElse
+					standardDeviation <= 0.0 Then
+
+					Return 0.5
+				End If
+				Return New Normal(mean, standardDeviation).CumulativeDistribution(x)
+			Catch ex As Exception
+				Return 0.5
+			End Try
 		End Function
 
 		''' <summary>
