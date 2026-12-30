@@ -7,8 +7,8 @@ Namespace ExtensionService
 
 		''' <summary>
 		''' Returns a shifted view of an indexable sequence.
-		''' Negative shift = shift left (use first element to pad),
-		''' Positive shift = shift right (use last element to pad),
+		''' Negative shift = shift left => (i + |shift|)(use last element to pad),
+		''' Positive shift = shift right => (i - shift) (use first element to pad),
 		''' Zero shift = original sequence.
 		''' </summary>
 		<Extension>
